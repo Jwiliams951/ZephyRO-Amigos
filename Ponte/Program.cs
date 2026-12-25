@@ -1,0 +1,112 @@
+﻿using Steamworks;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+
+Console.OutputEncoding = Encoding.UTF8;
+int[] ports = [6900,6121,5121,8888];
+const int channel = 24109;
+var listeners = new Dictionary<int,TcpListener>();
+var pipes = new Dictionary<(ulong id,int stream),TcpClient>();
+var buffer = new byte[16389];
+bool ready=false;
+try {
+ if(args.Contains("--install")){
+  System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("steam://install/480"){UseShellExecute=true});
+  return;
+ }
+ if(args.Contains("--test")){
+  foreach(int port in ports){
+   var l=new TcpListener(IPAddress.Loopback,port); l.Start();
+   using var a=new TcpClient(); a.Connect(IPAddress.Loopback,port);
+   using var b=l.AcceptTcpClient(); a.GetStream().WriteByte(42);
+   if(b.GetStream().ReadByte()!=42) throw new IOException();
+   l.Stop(); Console.WriteLine($"TCP local {port} OK");
+  }
+  return;
+ }
+ Environment.CurrentDirectory=AppContext.BaseDirectory;
+ const string native="steam_api64.dll";
+ const string sha="1ADD7F151FA644870A735AE86E68D1F019F296130D8E7C0A7ED3ECC7482DCCBC";
+ bool Valid(byte[] bytes)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))==sha;
+ if(!File.Exists(native)){
+  Console.Write("Baixar a DLL da Valve do GitHub Steamworks.NET 2024.8.0 e conferir SHA-256? [S/N] ");
+  if(!string.Equals(Console.ReadLine(),"s",StringComparison.OrdinalIgnoreCase))return;
+  using var http=new HttpClient();
+  var bytes=http.GetByteArrayAsync("https://raw.githubusercontent.com/rlabrecque/Steamworks.NET/2024.8.0/com.rlabrecque.steamworks.net/Plugins/steam_api64.dll").GetAwaiter().GetResult();
+  if(!Valid(bytes))throw new Exception("Hash inesperado. Download cancelado.");
+  using var file=File.Open(native,FileMode.CreateNew);file.Write(bytes);
+ }
+ if(!Valid(File.ReadAllBytes(native))) throw new Exception("DLL incompatível. Use uma pasta vazia.");
+ if(!File.Exists("steam_appid.txt")) File.WriteAllText("steam_appid.txt","480",Encoding.ASCII);
+ ready=SteamAPI.Init();
+ if(!ready || SteamUtils.GetAppID().m_AppId!=480 || !SteamUser.BLoggedOn()) throw new Exception("Abra a Steam online com o AppID de teste 480.");
+ if(args.Contains("--check")){Console.WriteLine("Steam online, AppID 480 OK");return;}
+ Console.WriteLine("Seu SteamID64: "+SteamUser.GetSteamID());
+ Console.Write("H para hospedar ou J para jogar: ");
+ var mode=Console.ReadLine()?.Trim().ToUpperInvariant();
+ if(mode!="H" && mode!="J") return;
+ bool host=mode=="H";
+ Console.Write(host?"SteamIDs autorizados, separados por espaço: ":"SteamID do anfitrião: ");
+ var peers=Console.ReadLine().Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(ulong.Parse).ToHashSet();
+ bool Allowed(ulong id)=>peers.Contains(id) && SteamFriends.HasFriend(new CSteamID(id),EFriendFlags.k_EFriendFlagImmediate);
+ if(peers.Count==0 || (!host && peers.Count!=1) || !peers.All(Allowed)) throw new Exception("Confira os IDs e a amizade na Steam.");
+ using var request=Callback<P2PSessionRequest_t>.Create(r=>{
+  if(Allowed(r.m_steamIDRemote.m_SteamID)) SteamNetworking.AcceptP2PSessionWithUser(r.m_steamIDRemote);
+ });
+ using var failure=Callback<P2PSessionConnectFail_t>.Create(r=>{
+  Console.WriteLine("Falha P2P "+r.m_eP2PSessionError);
+  foreach(var k in pipes.Keys.Where(k=>k.id==r.m_steamIDRemote.m_SteamID).ToArray()) Drop(k);
+ });
+ void Drop((ulong,int) k){if(pipes.Remove(k,out var c)) c.Dispose();}
+ bool Send((ulong id,int stream) k,byte op,int size=0){
+  buffer[0]=op; BitConverter.TryWriteBytes(buffer.AsSpan(1),k.stream);
+  return SteamNetworking.SendP2PPacket(new CSteamID(k.id),buffer,(uint)(size+5),EP2PSend.k_EP2PSendReliable,channel);
+ }
+ if(!host) foreach(var port in ports){
+  var l=new TcpListener(IPAddress.Loopback,port); l.Start(); listeners.Add(port,l);
+ }
+ Console.WriteLine(host?"Ponte ativa. O servidor precisa estar rodando.":"Ponte local ativa. Abra o cliente configurado para 127.0.0.1.");
+ int serial=Random.Shared.Next(1,100000000);
+ while(true){
+  SteamAPI.RunCallbacks();
+  foreach(var (port,l) in listeners) if(l.Pending() && pipes.Count<64){
+   var k=(peers.Single(),++serial);
+   pipes.Add(k,l.AcceptTcpClient()); pipes[k].SendTimeout=1500;
+   if(!Send(k,(byte)(10+Array.IndexOf(ports,port)))) Drop(k);
+  }
+  for(int i=0;i<128 && SteamNetworking.IsP2PPacketAvailable(out uint length,channel);i++){
+   var data=length>buffer.Length?new byte[length]:buffer;
+   if(!SteamNetworking.ReadP2PPacket(data,length,out uint n,out CSteamID user,channel)) break;
+   if(n<5 || n>buffer.Length || !Allowed(user.m_SteamID)) continue;
+   var k=(user.m_SteamID,BitConverter.ToInt32(data,1));
+   int op=data[0];
+   try {
+    if(host && op>=10 && op<14 && !pipes.ContainsKey(k)){
+     if(pipes.Count>=64){Send(k,2);continue;}
+     var c=new TcpClient(){SendTimeout=1500}; pipes.Add(k,c);
+     c.Connect(IPAddress.Loopback,ports[op-10]);
+    } else if(op==2) Drop(k);
+    else if(op==1 && pipes.TryGetValue(k,out var c)) c.GetStream().Write(data,5,(int)n-5);
+   } catch(Exception e){Console.WriteLine(e.Message);Drop(k);Send(k,2);}
+  }
+  foreach(var (k,c) in pipes.ToArray()){
+   try{
+    if(!Allowed(k.id)) {Drop(k);continue;}
+    if(!c.Client.Poll(0,SelectMode.SelectRead)) continue;
+    int count=c.GetStream().Read(buffer,5,buffer.Length-5);
+    if(count>0 && Send(k,1,count)) continue;
+   }catch(IOException){}
+   Drop(k);Send(k,2);
+  }
+  Thread.Sleep(4);
+ }
+} catch(Exception e){
+ Console.Error.WriteLine(e.Message);Environment.ExitCode=1;
+ if(args.Length==0) Console.ReadLine();
+} finally {
+ foreach(var c in pipes.Values)c.Dispose();
+ foreach(var l in listeners.Values)l.Stop();
+ if(ready) SteamAPI.Shutdown();
+}
+
