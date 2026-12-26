@@ -91,6 +91,7 @@ static class Account {
       status.Text=ex is ArgumentException or InvalidOperationException?ex.Message:"Sem confirmação do servidor. Confira a conexão e a ponte Steam antes de tentar de novo.";
      }finally{busy=false;register.Enabled=play.Enabled=true;inputs.ForEach(c=>c.Enabled=true);}
     };
+    Language.AddTo(dialog);
     dialog.Shown+=(_,_)=>{dialog.Activate();user.Focus();};
     result.SetResult(dialog.ShowDialog()==DialogResult.OK);
    }catch(Exception ex){result.SetException(ex);}
@@ -98,3 +99,4 @@ static class Account {
   thread.SetApartmentState(ApartmentState.STA);thread.Start();return result.Task;
  }
 }
+

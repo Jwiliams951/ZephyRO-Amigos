@@ -27,3 +27,9 @@ Para testar, use --sync-test com diretórios descartáveis de origem e destino o
 ## Criar conta no launcher
 
 No anfitrião, a janela de acesso aparece antes do jogo. Para convidados, aparece após a sincronização pela ponte. Preencha um nome simples sem sufixo, senha exclusiva, confirmação e sexo da conta. O launcher usa o cadastro nativo do servidor pela porta local 6900. A senha não é salva pelo launcher. Use uma senha exclusiva para o servidor privado, pois o administrador tem acesso ao banco do jogo. Aguarde 10 segundos entre cadastros. Depois da confirmação, abra o jogo e use o nome sem sufixo. A tela original exige digitar novamente as credenciais.
+
+## Idioma na versão 0.4.0
+
+O launcher oferece português brasileiro e inglês. Ctrl + Shift + L, com o jogo em foco, abre um diálogo próprio de Game Settings. A escolha fica em %LOCALAPPDATA%\RagnarokIDV\language.txt e vale na próxima abertura. O cliente nativo não foi modificado para inserir um botão.
+
+O anfitrião distribui data/IDV/pt-BR.txt e data/IDV/en.txt pela sincronização privada. A tabela tem 4.023 entradas, das quais 3.460 foram adaptadas em português com tradução automática e revisão parcial. O launcher gera idv-language.grf a partir do server-config.grf original e da tabela selecionada, preservando os dados de conexão. Textos de imagens, NPCs, itens e respostas do servidor podem estar em outros idiomas. Use a versão mais recente do instalador em cada PC.

@@ -13,6 +13,7 @@ var buffer = new byte[16389];
 bool ready=false;
 try {
  Console.Title=Install.Name;
+ if(args.Length==3 && args[0]=="--locale-test"){Language.Prepare(args[1],args[2]=="pt-BR");return;}
  if(args.Length==3 && args[0]=="--sync-test"){Updates.Test(args[1],args[2]);return;}
  if(args.Length==2 && args[0]=="--vdf-test"){
   var v=Install.Edit(File.ReadAllBytes(args[1]),Install.Exe,Path.GetFullPath("local/ZephyRO Client/!!Start Game.exe"));
@@ -60,11 +61,13 @@ try {
   if(!File.Exists(exe))throw new IOException("Cliente incompleto.");
   if(Process.GetProcessesByName("!!Start Game").Length>0||Process.GetProcessesByName("!!Start Game HD").Length>0)throw new IOException("O cliente já está aberto. Aguarde ou feche-o.");
     Console.WriteLine("Abrindo Ragnarok IDV. Aguarde sem clicar novamente...");
+  Language.Prepare(game,Language.Portuguese);
   var proc=Process.Start(new ProcessStartInfo(exe){WorkingDirectory=game,UseShellExecute=false});
+  Language.Watch(proc);
   if(owner){
    for(int i=0; i<180; i++){
     if(proc.WaitForExit(1000))throw new IOException("O processo terminou antes de mostrar a janela. Código "+proc.ExitCode+". Para ajustar a resolução, use Setup.exe na pasta do cliente.");
-    proc.Refresh();if(proc.MainWindowHandle!=IntPtr.Zero)return;
+    proc.Refresh();if(proc.MainWindowHandle!=IntPtr.Zero){proc.WaitForExit();return;}
     if(i%15==14)Console.WriteLine($"Carregando... {i+1}s (PID {proc.Id})");
    }
    Console.WriteLine("O jogo ainda não exibiu uma janela. Não inicie outra cópia.");
@@ -164,4 +167,5 @@ try {
  foreach(var l in listeners.Values)l.Stop();
  if(ready) SteamAPI.Shutdown();
 }
+
 
