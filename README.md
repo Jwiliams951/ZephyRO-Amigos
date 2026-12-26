@@ -1,23 +1,24 @@
-﻿# ZephyRO Amigos
+﻿# Ragnarok IDV
 
-[Guia de teste](https://jwiliams951.github.io/ZephyRO-Amigos/) · Windows x64 · protótipo independente
+[Instalador e guia](https://jwiliams951.github.io/ZephyRO-Amigos/) · Protótipo Windows x64. Jogo não Steam. Repositório histórico ZephyRO-Amigos.
 
-ZephyPonte usa Steamworks.NET 2024.8.0 e o AppID de exemplo 480 para testes privados. Não inclui Spacewar, Ragnarok, credenciais ou o servidor. O AppID é compartilhado. Não use em produção. A DLL nativa é baixada com consentimento do repositório Steamworks.NET e conferida por SHA-256. Use uma pasta vazia.
+## Anfitrião
 
-## Teste com dois PCs
+1. Na pasta original, execute Instalar anfitriao.cmd uma vez. A Steam precisa fechar para o instalador fazer backup e registrar o atalho no perfil atual. O caminho do cliente fica em %LOCALAPPDATA%\RagnarokIDV\host.txt.
+2. Inicie o servidor pelo gerenciador caso esteja desligado. Mantenha os serviços em 127.0.0.1. Não abra portas no roteador. O MariaDB fica fora da ponte.
+3. Com a Steam conectada, execute 2 - Steam.cmd e informe os SteamIDs de amigos autorizados separados por espaço. Mantenha a janela aberta. Para jogar neste PC, clique em Jogar na biblioteca.
+4. Edite o conteúdo em local\ZephyRO Client. Os convidados recebem as mudanças quando reabrirem o launcher e informarem seu SteamID. Não edite o cliente durante uma transferência. Jogos abertos não serão interrompidos.
 
-1. Ambos precisam ser amigos na Steam e estar online. Abra a ponte e troque os SteamIDs em privado.
-2. No anfitrião, com o servidor previamente validado e iniciado, configure os endereços anunciados para 127.0.0.1. Restrinja os serviços ao loopback. Não abra portas no roteador. Escolha H e digite apenas IDs de amigos de confiança, separados por espaço.
-3. No outro PC, feche qualquer servidor local, escolha J e informe o ID do anfitrião. O cliente precisa do server-config.grf gerado para 127.0.0.1. Deixe a ponte aberta.
-4. Teste cadastro, seleção de personagem, entrada no mapa e reconexão. Um cliente de teste local confirmou cadastro, login, criação de personagem, seleção, entrada no mapa iz_int01, saída e reconexão. Falta confirmar o cliente gráfico e o tráfego real entre duas contas Steam. Ctrl+C encerra a ponte.
+## Distribuição privada
 
-A ponte multiplexa TCP local nas portas 6900, 6121, 5121 e 8888 pelo canal P2P 24109. O host vê os jogadores como locais. Não permita funções administrativas baseadas apenas em IP. O banco 3311 fica fora da ponte. Limite de 64 conexões. A API P2P legada pode falhar entre redes.
+A ponte usa Steamworks.NET, AppID 480 e canal 24109. Encaminha as portas locais 6900, 6121, 5121 e 8888. A atualização usa uma conexão separada com o mesmo amigo. A primeira execução pede autorização para baixar a DLL do Steamworks.NET e valida o SHA-256. Confira a identidade do anfitrião antes de aceitar conteúdo. Compartilhe apenas recursos autorizados.
 
-## Compilação com SDK .NET 9
+O launcher compara SHA-256 dos arquivos a cada entrada. Transfere arquivos completos alterados, preserva savedata e move arquivos retirados sem alterações locais para nomes com sufixo .retirado. Inclui GRFs, DATA.INI, recursos em data, Skin, System, SystemEN, BGM, AI, AutoPlay, NavigationData, Encyclopedia, PowerSaver e PatchClient conforme a lista em Updates.cs. Não coloque arquivos pessoais nessas pastas. Contas, banco, logs, backups e configuração privada do servidor ficam fora. NPCs e regras do servidor dependem do recarregamento no servidor.
+
+Binários e scripts web ficam vinculados aos hashes em Ponte/pins.json. Mudanças nesses arquivos exigem revisar os hashes e publicar novo instalador. O instalador é um executável independente sem assinatura. Uma interrupção pode exigir recomeçar o arquivo em curso. A ponte usa a API P2P legada e ainda precisa de teste entre contas diferentes. A inicialização gráfica está em investigação.
+
+## Compilar com .NET 9
 
     dotnet publish Ponte -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 
-Use ZephyPonte.exe --test para testar TCP local, --check para conferir Steam online e AppID, ou --install para solicitar instalação do Spacewar na Steam. A inicialização local apresentou aviso IPC do Steam mesmo com a conta online. Falta teste entre dois PCs.
-
-Consulte Steamworks.NET-LICENSE.txt e a [documentação da Valve](https://partner.steamgames.com/doc/sdk/api/example).
-
+Para testar, use --sync-test com diretórios descartáveis de origem e destino ou --vdf-test com uma cópia de shortcuts.vdf. --setup-host recebe o caminho do cliente do anfitrião. --host recebe a lista de amigos pelo console. Veja Steamworks.NET-LICENSE.txt.

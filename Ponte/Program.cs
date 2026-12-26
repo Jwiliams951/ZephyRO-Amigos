@@ -1,4 +1,5 @@
 ﻿using Steamworks;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -11,6 +12,15 @@ var pipes = new Dictionary<(ulong id,int stream),TcpClient>();
 var buffer = new byte[16389];
 bool ready=false;
 try {
+ Console.Title=Install.Name;
+ if(args.Length==3 && args[0]=="--sync-test"){Updates.Test(args[1],args[2]);return;}
+ if(args.Length==2 && args[0]=="--vdf-test"){
+  var v=Install.Edit(File.ReadAllBytes(args[1]),Install.Exe,Path.GetFullPath("local/ZephyRO Client/!!Start Game.exe"));
+  if(!v.SequenceEqual(Install.Edit(v,Install.Exe,"")))throw new Exception("Duplicado");
+  Console.WriteLine("VDF OK");return;
+ }
+ if(args.Length==2 && args[0]=="--setup-host"){Install.Run(Path.GetFullPath(args[1]));return;}
+ if(args.Length==0&&!Install.Installed){Install.Run();return;}
  if(args.Contains("--install")){
   System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("steam://install/480"){UseShellExecute=true});
   return;
@@ -26,6 +36,29 @@ try {
   return;
  }
  Environment.CurrentDirectory=AppContext.BaseDirectory;
+ Environment.SetEnvironmentVariable("SteamAppId","480");
+ string hostFile=Path.Combine(AppContext.BaseDirectory,"host.txt");
+ bool owner=File.Exists(hostFile);
+ string game=owner?File.ReadAllText(hostFile).Trim():Install.Game;
+ void Play(){
+  var exe=Path.Combine(game,"!!Start Game.exe");
+  if(!File.Exists(exe))throw new IOException("Cliente incompleto.");
+  if(Process.GetProcessesByName("!!Start Game").Length>0||Process.GetProcessesByName("!!Start Game HD").Length>0)throw new IOException("O cliente já está aberto. Aguarde ou feche-o.");
+    Console.WriteLine("Abrindo Ragnarok IDV. Aguarde sem clicar novamente...");
+  var proc=Process.Start(new ProcessStartInfo(exe){WorkingDirectory=game,UseShellExecute=false});
+  if(owner){
+   for(int i=0; i<180; i++){
+    if(proc.WaitForExit(1000))throw new IOException("Jogo saiu antes de abrir. Código "+proc.ExitCode);
+    proc.Refresh();if(proc.MainWindowHandle!=IntPtr.Zero)return;
+    if(i%15==14)Console.WriteLine($"Carregando... {i+1}s (PID {proc.Id})");
+   }
+   Console.WriteLine("O jogo ainda não exibiu uma janela. Não inicie outra cópia.");
+  }
+ }
+ if(owner&&args.Length==0){Environment.SetEnvironmentVariable("SteamAppId",null);
+
+  Play();return;
+ }
  const string native="steam_api64.dll";
  const string sha="1ADD7F151FA644870A735AE86E68D1F019F296130D8E7C0A7ED3ECC7482DCCBC";
  bool Valid(byte[] bytes)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))==sha;
@@ -43,11 +76,9 @@ try {
  if(!ready || SteamUtils.GetAppID().m_AppId!=480 || !SteamUser.BLoggedOn()) throw new Exception("Abra a Steam online com o AppID de teste 480.");
  if(args.Contains("--check")){Console.WriteLine("Steam online, AppID 480 OK");return;}
  Console.WriteLine("Seu SteamID64: "+SteamUser.GetSteamID());
- Console.Write("H para hospedar ou J para jogar: ");
- var mode=Console.ReadLine()?.Trim().ToUpperInvariant();
- if(mode!="H" && mode!="J") return;
- bool host=mode=="H";
- Console.Write(host?"SteamIDs autorizados, separados por espaço: ":"SteamID do anfitrião: ");
+ bool host=owner;
+ if(!host && (Process.GetProcessesByName("!!Start Game").Length>0||Process.GetProcessesByName("!!Start Game HD").Length>0))throw new IOException("Feche o cliente antes de atualizar.");
+ Console.Write(host?"SteamIDs autorizados, separados por espaço: ":"SteamID do anfitrião de confiança que fornecerá os arquivos: ");
  var peers=Console.ReadLine().Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(ulong.Parse).ToHashSet();
  bool Allowed(ulong id)=>peers.Contains(id) && SteamFriends.HasFriend(new CSteamID(id),EFriendFlags.k_EFriendFlagImmediate);
  if(peers.Count==0 || (!host && peers.Count!=1) || !peers.All(Allowed)) throw new Exception("Confira os IDs e a amizade na Steam.");
@@ -66,9 +97,16 @@ try {
  if(!host) foreach(var port in ports){
   var l=new TcpListener(IPAddress.Loopback,port); l.Start(); listeners.Add(port,l);
  }
- Console.WriteLine(host?"Ponte ativa. O servidor precisa estar rodando.":"Ponte local ativa. Abra o cliente configurado para 127.0.0.1.");
+ Console.WriteLine(host?"Ragnarok IDV | Hospedando. Deixe esta janela aberta.":"Verificando arquivos com o anfitrião...");
  int serial=Random.Shared.Next(1,100000000);
+ Task sync=null;
+ if(!host){
+  var k=(peers.Single(),++serial);
+  pipes.Add(k,Updates.Pair(game,false,out sync));
+  if(!Send(k,14))throw new IOException("Falha de conexão.");
+ }
  while(true){
+  if(sync?.IsCompleted==true){sync.GetAwaiter().GetResult();sync=null;Play();Console.WriteLine("Mantenha esta janela aberta enquanto joga.");}
   SteamAPI.RunCallbacks();
   foreach(var (port,l) in listeners) if(l.Pending() && pipes.Count<64){
    var k=(peers.Single(),++serial);
@@ -82,7 +120,7 @@ try {
    var k=(user.m_SteamID,BitConverter.ToInt32(data,1));
    int op=data[0];
    try {
-    if(host && op>=10 && op<14 && !pipes.ContainsKey(k)){
+    if(host && op==14 && !pipes.ContainsKey(k) && pipes.Count<64 && pipes.Keys.Count(x=>x.id==k.Item1)<8){pipes.Add(k,Updates.Pair(game,true,out var upload)); _=upload.ContinueWith(t=>Console.Error.WriteLine(t.Exception.GetBaseException().Message),TaskContinuationOptions.OnlyOnFaulted);} else if(host && op>=10 && op<14 && !pipes.ContainsKey(k)){
      if(pipes.Count>=64){Send(k,2);continue;}
      var c=new TcpClient(){SendTimeout=1500}; pipes.Add(k,c);
      c.Connect(IPAddress.Loopback,ports[op-10]);
@@ -103,10 +141,12 @@ try {
  }
 } catch(Exception e){
  Console.Error.WriteLine(e.Message);Environment.ExitCode=1;
- if(args.Length==0) Console.ReadLine();
+ if(args.Length==0 || args.Contains("--setup-host")){Console.WriteLine("Pressione Enter para sair.");Console.ReadLine();}
 } finally {
  foreach(var c in pipes.Values)c.Dispose();
  foreach(var l in listeners.Values)l.Stop();
  if(ready) SteamAPI.Shutdown();
 }
+
+
 
