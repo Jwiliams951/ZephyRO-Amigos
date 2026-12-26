@@ -72,7 +72,7 @@ try {
  }
  if(owner&&args.Length==0){Environment.SetEnvironmentVariable("SteamAppId",null);
 
-  ConfigureVideo();Play();return;
+  if(Account.Show().GetAwaiter().GetResult()){ConfigureVideo();Play();}return;
  }
  const string native="steam_api64.dll";
  const string sha="1ADD7F151FA644870A735AE86E68D1F019F296130D8E7C0A7ED3ECC7482DCCBC";
@@ -114,14 +114,15 @@ try {
  }
  Console.WriteLine(host?"Ragnarok IDV | Hospedando. Deixe esta janela aberta.":"Verificando arquivos com o anfitrião...");
  int serial=Random.Shared.Next(1,100000000);
- Task sync=null,video=null;
+ Task sync=null,video=null; Task<bool> account=null;
  if(!host){
   var k=(peers.Single(),++serial);
   pipes.Add(k,Updates.Pair(game,false,out sync));
   if(!Send(k,14))throw new IOException("Falha de conexão.");
  }
  while(true){
-  if(sync?.IsCompleted==true){sync.GetAwaiter().GetResult();sync=null;video=Task.Run(ConfigureVideo);}
+  if(sync?.IsCompleted==true){sync.GetAwaiter().GetResult();sync=null;account=Account.Show();}
+  if(account?.IsCompleted==true){if(!account.GetAwaiter().GetResult())return;account=null;video=Task.Run(ConfigureVideo);}
   if(video?.IsCompleted==true){video.GetAwaiter().GetResult();video=null;Play();Console.WriteLine("Mantenha esta janela aberta enquanto joga.");}
   SteamAPI.RunCallbacks();
   foreach(var (port,l) in listeners) if(l.Pending() && pipes.Count<64){
@@ -163,3 +164,4 @@ try {
  foreach(var l in listeners.Values)l.Stop();
  if(ready) SteamAPI.Shutdown();
 }
+

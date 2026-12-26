@@ -23,3 +23,7 @@ Binários e scripts web ficam vinculados aos hashes em Ponte/pins.json. Mudança
 
 Para testar, use --sync-test com diretórios descartáveis de origem e destino ou --vdf-test com uma cópia de shortcuts.vdf. --setup-host recebe o caminho do cliente do anfitrião. --host recebe a lista de amigos pelo console. Veja Steamworks.NET-LICENSE.txt.
 
+
+## Criar conta no launcher
+
+No anfitrião, a janela de acesso aparece antes do jogo. Para convidados, aparece após a sincronização pela ponte. Preencha um nome simples sem sufixo, senha exclusiva, confirmação e sexo da conta. O launcher usa o cadastro nativo do servidor pela porta local 6900. A senha não é salva pelo launcher. Use uma senha exclusiva para o servidor privado, pois o administrador tem acesso ao banco do jogo. Aguarde 10 segundos entre cadastros. Depois da confirmação, abra o jogo e use o nome sem sufixo. A tela original exige digitar novamente as credenciais.
