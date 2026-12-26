@@ -15,10 +15,11 @@ A ponte usa Steamworks.NET, AppID 480 e canal 24109. Encaminha as portas locais 
 
 O launcher compara SHA-256 dos arquivos a cada entrada. Transfere arquivos completos alterados, preserva savedata e move arquivos retirados sem alterações locais para nomes com sufixo .retirado. Inclui GRFs, DATA.INI, recursos em data, Skin, System, SystemEN, BGM, AI, AutoPlay, NavigationData, Encyclopedia, PowerSaver e PatchClient conforme a lista em Updates.cs. Não coloque arquivos pessoais nessas pastas. Contas, banco, logs, backups e configuração privada do servidor ficam fora. NPCs e regras do servidor dependem do recarregamento no servidor.
 
-Binários e scripts web ficam vinculados aos hashes em Ponte/pins.json. Mudanças nesses arquivos exigem revisar os hashes e publicar novo instalador. O instalador é um executável independente sem assinatura. Uma interrupção pode exigir recomeçar o arquivo em curso. A ponte usa a API P2P legada e ainda precisa de teste entre contas diferentes. A inicialização gráfica está em investigação.
+Binários e scripts web ficam vinculados aos hashes em Ponte/pins.json. Mudanças nesses arquivos exigem revisar os hashes e publicar novo instalador. O instalador é um executável independente sem assinatura. Uma interrupção pode exigir recomeçar o arquivo em curso. A ponte usa a API P2P legada e ainda precisa de teste entre contas diferentes. A tela de login foi confirmada pela Steam no anfitrião após salvar as opções no Setup.exe da GRAVITY. Quando falta savedata/OptionInfo.lua, o launcher oferece abrir o configurador original após conferir seu hash.
 
 ## Compilar com .NET 9
 
     dotnet publish Ponte -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 
 Para testar, use --sync-test com diretórios descartáveis de origem e destino ou --vdf-test com uma cópia de shortcuts.vdf. --setup-host recebe o caminho do cliente do anfitrião. --host recebe a lista de amigos pelo console. Veja Steamworks.NET-LICENSE.txt.
+

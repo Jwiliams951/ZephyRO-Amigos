@@ -40,6 +40,21 @@ try {
  string hostFile=Path.Combine(AppContext.BaseDirectory,"host.txt");
  bool owner=File.Exists(hostFile);
  string game=owner?File.ReadAllText(hostFile).Trim():Install.Game;
+ void ConfigureVideo(){
+  string options=Path.Combine(game,"savedata","OptionInfo.lua");
+  if(File.Exists(options))return;
+  string setup=Path.Combine(game,"Setup.exe");
+  using var check=File.OpenRead(setup);
+  if(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(check))!="05C67B70EA48DC43E086C11AE5B09A428C6E5E6330F1B77D1A0D78AF7D235FEF")
+   throw new IOException("O configurador não confere com a versão da Gravity.");
+  Console.WriteLine("Primeiro acesso: abra o Ragnarok Setup, escolha a resolução e salve em OK. Verifique GRAVITY Co., Ltd. no aviso do Windows.");
+  Console.Write("Abrir agora? [S/N] ");
+  if(!string.Equals(Console.ReadLine()?.Trim(),"S",StringComparison.OrdinalIgnoreCase))throw new IOException("Configuração adiada.");
+  Directory.CreateDirectory(Path.GetDirectoryName(options));
+  using var cfg=Process.Start(new ProcessStartInfo(setup){WorkingDirectory=game,UseShellExecute=true});
+  cfg.WaitForExit();
+  if(!File.Exists(options))throw new IOException("O Setup não salvou as opções. Abra novamente e confirme em OK.");
+ }
  void Play(){
   var exe=Path.Combine(game,"!!Start Game.exe");
   if(!File.Exists(exe))throw new IOException("Cliente incompleto.");
@@ -48,7 +63,7 @@ try {
   var proc=Process.Start(new ProcessStartInfo(exe){WorkingDirectory=game,UseShellExecute=false});
   if(owner){
    for(int i=0; i<180; i++){
-    if(proc.WaitForExit(1000))throw new IOException("Jogo saiu antes de abrir. Código "+proc.ExitCode);
+    if(proc.WaitForExit(1000))throw new IOException("O processo terminou antes de mostrar a janela. Código "+proc.ExitCode+". Para ajustar a resolução, use Setup.exe na pasta do cliente.");
     proc.Refresh();if(proc.MainWindowHandle!=IntPtr.Zero)return;
     if(i%15==14)Console.WriteLine($"Carregando... {i+1}s (PID {proc.Id})");
    }
@@ -57,7 +72,7 @@ try {
  }
  if(owner&&args.Length==0){Environment.SetEnvironmentVariable("SteamAppId",null);
 
-  Play();return;
+  ConfigureVideo();Play();return;
  }
  const string native="steam_api64.dll";
  const string sha="1ADD7F151FA644870A735AE86E68D1F019F296130D8E7C0A7ED3ECC7482DCCBC";
@@ -99,14 +114,15 @@ try {
  }
  Console.WriteLine(host?"Ragnarok IDV | Hospedando. Deixe esta janela aberta.":"Verificando arquivos com o anfitrião...");
  int serial=Random.Shared.Next(1,100000000);
- Task sync=null;
+ Task sync=null,video=null;
  if(!host){
   var k=(peers.Single(),++serial);
   pipes.Add(k,Updates.Pair(game,false,out sync));
   if(!Send(k,14))throw new IOException("Falha de conexão.");
  }
  while(true){
-  if(sync?.IsCompleted==true){sync.GetAwaiter().GetResult();sync=null;Play();Console.WriteLine("Mantenha esta janela aberta enquanto joga.");}
+  if(sync?.IsCompleted==true){sync.GetAwaiter().GetResult();sync=null;video=Task.Run(ConfigureVideo);}
+  if(video?.IsCompleted==true){video.GetAwaiter().GetResult();video=null;Play();Console.WriteLine("Mantenha esta janela aberta enquanto joga.");}
   SteamAPI.RunCallbacks();
   foreach(var (port,l) in listeners) if(l.Pending() && pipes.Count<64){
    var k=(peers.Single(),++serial);
@@ -147,6 +163,3 @@ try {
  foreach(var l in listeners.Values)l.Stop();
  if(ready) SteamAPI.Shutdown();
 }
-
-
-
